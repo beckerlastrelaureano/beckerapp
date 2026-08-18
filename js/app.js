@@ -221,7 +221,11 @@ const App = (() => {
       { nombre: 'Día 1 — Tren superior y columna', series: 2, reps: 1, descanso: 20, bloques: [{ grupo: 'Cuello', cantidad: 1 }, { grupo: 'Hombros', cantidad: 2 }, { grupo: 'Pecho', cantidad: 1 }, { grupo: 'Columna', cantidad: 2 }, { grupo: 'Trapecios', cantidad: 1 }] },
       { nombre: 'Día 2 — Cadera y piernas', series: 2, reps: 1, descanso: 20, bloques: [{ grupo: 'Cadera', cantidad: 3 }, { grupo: 'Isquiotibiales', cantidad: 2 }, { grupo: 'Cuádriceps', cantidad: 1 }, { grupo: 'Glúteos', cantidad: 1 }] },
       { nombre: 'Día 3 — Piernas, tobillos y espalda', series: 2, reps: 1, descanso: 20, bloques: [{ grupo: 'Gemelos', cantidad: 2 }, { grupo: 'Tobillos', cantidad: 2 }, { grupo: 'Espalda', cantidad: 2 }, { grupo: 'Antebrazos', cantidad: 1 }] }
-    ]}
+    ]},
+    'libre': { nombre: 'Libre (armado a mano)', icono: 'edit',
+      resumen: 'Empieza una rutina en blanco y armala vos mismo, día por día y ejercicio por ejercicio — sin generación automática.',
+      dias: []
+    }
   };
 
   function elegirEjercicios(pool, grupo, cantidad, preferirCompuesto) {
@@ -562,8 +566,38 @@ const App = (() => {
             <button class="btn btn-sm ${en.estadoPago === 'suspendido' ? 'btn-primario' : 'btn-peligro'}" data-uid="${en.uid}" data-accion="${en.estadoPago === 'suspendido' ? 'activar' : 'suspender'}">
               ${en.estadoPago === 'suspendido' ? 'Reactivar' : 'Suspender'}
             </button>
+            <button class="btn btn-fantasma btn-sm" data-ver-alumnos-de="${en.uid}">${icon('stats')} Ver alumnos</button>
           </div>
-        </div>`).join('');
+        </div>
+        <div id="alumnos-de-${en.uid}" hidden style="margin:-.3rem 0 1rem"></div>`).join('');
+
+      $$('[data-ver-alumnos-de]', listaEnt).forEach(b => b.addEventListener('click', async () => {
+        const cont = $(`#alumnos-de-${b.dataset.verAlumnosDe}`);
+        const abierto = !cont.hidden;
+        if (abierto) { cont.hidden = true; return; }
+        cont.hidden = false;
+        cont.innerHTML = `<p class="texto-suave texto-pequeno">Cargando...</p>`;
+        const alumnosDe = await FirebaseService.listarAlumnosDeEntrenador(b.dataset.verAlumnosDe).catch(() => []);
+        cont.innerHTML = !alumnosDe.length ? `<p class="texto-suave texto-pequeno estado-vacio">Este entrenador todavía no tiene alumnos.</p>` :
+          alumnosDe.map(a => `
+            <div class="fila-historial" style="cursor:default">
+              <div class="fila-historial-info"><strong>${escapeHtml(a.nombre)}</strong><span class="texto-suave">${escapeHtml(a.email)}</span></div>
+              <span class="badge ${a.estadoPago === 'suspendido' ? 'badge-peligro' : 'badge-exito'}" style="margin-right:.4rem">${a.estadoPago === 'suspendido' ? 'Suspendido' : 'Activo'}</span>
+              <button class="btn-icono" data-toggle-autoeditar-sa="${a.uid}" data-valor="${a.autoeditar ? 'false' : 'true'}" title="${a.autoeditar ? 'Puede editar su rutina — tocá para quitarle el permiso' : 'Permitir que edite su propia rutina'}">${icon(a.autoeditar ? 'check-circle' : 'edit')}</button>
+              <button class="btn-icono ${a.estadoPago === 'suspendido' ? '' : 'btn-icono-peligro'}" data-suspender-sa="${a.uid}" data-accion-sa="${a.estadoPago === 'suspendido' ? 'activar' : 'suspender'}" data-entrenador-sa="${b.dataset.verAlumnosDe}" title="${a.estadoPago === 'suspendido' ? 'Reactivar' : 'Suspender'}">${icon(a.estadoPago === 'suspendido' ? 'play' : 'close')}</button>
+            </div>`).join('');
+        $$('[data-toggle-autoeditar-sa]', cont).forEach(bb => bb.addEventListener('click', async () => {
+          await FirebaseService.cambiarAutoeditar(bb.dataset.toggleAutoeditarSa, bb.dataset.valor === 'true');
+          toast('Actualizado.', 'exito');
+          b.click(); b.click(); // recarga la sublista (cerrar y volver a abrir)
+        }));
+        $$('[data-suspender-sa]', cont).forEach(bb => bb.addEventListener('click', async () => {
+          const nuevoEstado = bb.dataset.accionSa === 'activar' ? 'activo' : 'suspendido';
+          await FirebaseService.cambiarEstadoAlumno(bb.dataset.suspenderSa, nuevoEstado);
+          toast(nuevoEstado === 'suspendido' ? 'Alumno suspendido.' : 'Alumno reactivado.', 'exito');
+          b.click(); b.click();
+        }));
+      }));
 
       $$('[data-accion]', listaEnt).forEach(b => b.addEventListener('click', async () => {
         const nuevoEstado = b.dataset.accion === 'activar' ? 'activo' : 'suspendido';
@@ -682,8 +716,26 @@ const App = (() => {
           <button class="btn btn-sm ${a.estadoPago === 'suspendido' ? 'btn-primario' : 'btn-peligro'}" data-suspender-alumno="${a.uid}" data-accion="${a.estadoPago === 'suspendido' ? 'activar' : 'suspender'}">
             ${a.estadoPago === 'suspendido' ? 'Reactivar' : 'Suspender'}
           </button>
+          <button class="btn btn-fantasma btn-sm" data-toggle-autoeditar="${a.uid}" data-valor="${a.autoeditar ? 'false' : 'true'}" title="${a.autoeditar ? 'El alumno puede editar su propia rutina — tocá para quitarle el permiso' : 'Dar permiso para que edite su propia rutina'}">
+            ${icon(a.autoeditar ? 'check-circle' : 'edit')} ${a.autoeditar ? 'Puede editar su rutina' : 'Permitir editar rutina'}
+          </button>
+          <button class="btn-icono btn-icono-peligro" data-eliminar-alumno="${a.uid}" data-nombre-alumno="${escapeHtml(a.nombre)}" title="Eliminar alumno permanentemente" aria-label="Eliminar alumno">${icon('trash')}</button>
         </div>
       </div>`).join('');
+    $$('[data-toggle-autoeditar]', listaCont).forEach(b => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const valor = b.dataset.valor === 'true';
+      await FirebaseService.cambiarAutoeditar(b.dataset.toggleAutoeditar, valor);
+      toast(valor ? 'Ahora puede editar su rutina.' : 'Ya no puede editar su rutina.', 'exito');
+      renderAlumnos();
+    }));
+    $$('[data-eliminar-alumno]', listaCont).forEach(b => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm(`¿Eliminar a ${b.dataset.nombreAlumno} PERMANENTEMENTE? Pierde su ficha y su rutina. Esta acción no se puede deshacer. Si querés poder reactivarlo más adelante, usá "Suspender" en vez de esto.`)) return;
+      await FirebaseService.eliminarAlumno(b.dataset.eliminarAlumno);
+      toast('Alumno eliminado.', 'exito');
+      renderAlumnos();
+    }));
     $$('[data-suspender-alumno]', listaCont).forEach(b => b.addEventListener('click', async (e) => {
       e.stopPropagation();
       const nuevoEstado = b.dataset.accion === 'activar' ? 'activo' : 'suspendido';
@@ -820,7 +872,7 @@ const App = (() => {
         <span class="tarjeta-objetivo-grande-icono">${icon(p.icono)}</span>
         <span class="tarjeta-objetivo-grande-nombre">${escapeHtml(p.nombre)}</span>
       </button>`).join('');
-    $$('#picker-objetivo-alumno [data-objetivo]').forEach(b => b.addEventListener('click', () => abrirModalNivelParaAlumno(uid, b.dataset.objetivo)));
+    $$('#picker-objetivo-alumno [data-objetivo]').forEach(b => b.addEventListener('click', () => elegirObjetivoParaRutina(uid, b.dataset.objetivo, renderFichaAlumno)));
 
     renderCalendarioAsistencia(historial);
     renderGraficoProgresoAlumno(historial);
@@ -834,7 +886,19 @@ const App = (() => {
   }
   RENDERERS['ficha-alumno'] = renderFichaAlumno;
 
-  function abrirModalNivelParaAlumno(uid, objetivoKey) {
+  async function elegirObjetivoParaRutina(uid, objetivoKey, alRefrescar) {
+    if (objetivoKey === 'libre') {
+      const rutina = { nombre: 'Rutina libre', objetivo: 'libre', nivel: null, dias: [], calentamiento: [] };
+      await FirebaseService.guardarRutina(uid, rutina);
+      await FirebaseService.actualizarFichaAlumno(uid, { objetivo: 'libre', nivel: null });
+      toast('Rutina en blanco creada. Agregá los días que quieras.', 'exito');
+      alRefrescar();
+      return;
+    }
+    abrirModalNivelParaAlumno(uid, objetivoKey, alRefrescar);
+  }
+
+  function abrirModalNivelParaAlumno(uid, objetivoKey, alRefrescar = renderFichaAlumno) {
     const p = PROGRAMAS_OBJETIVO[objetivoKey];
     abrirModal(`
       <div class="modal-header"><h3>${icon(p.icono)} ${escapeHtml(p.nombre)}</h3><button data-cerrar-modal class="btn-icono">${icon('close')}</button></div>
@@ -862,7 +926,7 @@ const App = (() => {
       await FirebaseService.actualizarFichaAlumno(uid, { objetivo: objetivoKey, nivel });
       cerrarModal();
       toast('Rutina generada y asignada.', 'logro');
-      renderFichaAlumno();
+      alRefrescar();
     });
   }
 
@@ -922,18 +986,23 @@ const App = (() => {
       await FirebaseService.guardarRutina(uid, rutina);
       cerrarModal();
       toast('Ejercicio actualizado.', 'exito');
-      renderDiasRutina(uid, rutina, esEntrenadorEditando);
+      renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
     });
   }
 
 
-  function renderDiasRutina(uid, rutina, esEntrenadorEditando) {
+  function renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar) {
     const cont = $('#dias-rutina-alumno');
     if (!rutina) { cont.innerHTML = `<p class="texto-suave estado-vacio">Este alumno todavía no tiene una rutina asignada. Elegí un objetivo arriba para generar una.</p>`; return; }
     cont.innerHTML = rutina.dias.map((dia, di) => `
       <div class="bloque-dia">
         <div class="dia-header"><strong>${escapeHtml(dia.nombre)}</strong>
-          ${esEntrenadorEditando ? `<button class="btn btn-fantasma btn-sm" style="margin-left:auto" data-agregar-ej="${di}">${icon('plus')} Agregar ejercicio</button>` : ''}
+          <div style="margin-left:auto;display:flex;gap:.4rem">
+            ${permiteEmpezar && dia.ejercicios.length ? `<button class="btn btn-primario btn-sm" data-empezar-dia="${di}">${icon('play')} Empezar</button>` : ''}
+            ${esEntrenadorEditando ? `<button class="btn-icono" data-renombrar-dia="${di}" title="Renombrar día" aria-label="Renombrar día">${icon('edit')}</button>` : ''}
+            ${esEntrenadorEditando ? `<button class="btn btn-fantasma btn-sm" data-agregar-ej="${di}">${icon('plus')} Agregar ejercicio</button>` : ''}
+            ${esEntrenadorEditando ? `<button class="btn-icono btn-icono-peligro" data-borrar-dia="${di}" title="Borrar día" aria-label="Borrar día">${icon('trash')}</button>` : ''}
+          </div>
         </div>
         <div class="lista-ejercicios-dia">
           ${dia.ejercicios.map((item, ei) => {
@@ -950,9 +1019,10 @@ const App = (() => {
             </div>`;
           }).join('') || '<p class="texto-suave texto-pequeno">Sin ejercicios.</p>'}
         </div>
-      </div>`).join('');
+      </div>`).join('') || `<p class="texto-suave estado-vacio">Sin días todavía.${esEntrenadorEditando ? ' Agregá el primero con el botón de abajo.' : ''}</p>`;
 
     $$('[data-ver-detalle]', cont).forEach(b => b.addEventListener('click', () => abrirDetalleEjercicio(b.dataset.verDetalle)));
+    $$('[data-empezar-dia]', cont).forEach(b => b.addEventListener('click', () => iniciarEntrenamiento(rutina, rutina.dias[Number(b.dataset.empezarDia)])));
     $$('[data-editar-series]', cont).forEach(b => b.addEventListener('click', () => {
       const [di, ei] = b.dataset.editarSeries.split(':').map(Number);
       abrirModalEditarSeriesObjetivo(uid, rutina, di, ei, esEntrenadorEditando);
@@ -964,7 +1034,7 @@ const App = (() => {
           seriesObjetivo: [{ reps: 10, peso: 0 }, { reps: 10, peso: 0 }, { reps: 10, peso: 0 }], descansoSeg: 90
         });
         await FirebaseService.guardarRutina(uid, rutina);
-        renderDiasRutina(uid, rutina, esEntrenadorEditando);
+        renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
         toast(`${ej.nombre} agregado.`, 'exito');
       });
     }));
@@ -972,7 +1042,23 @@ const App = (() => {
       const [di, ei] = b.dataset.quitarEj.split(':').map(Number);
       rutina.dias[di].ejercicios.splice(ei, 1);
       await FirebaseService.guardarRutina(uid, rutina);
-      renderDiasRutina(uid, rutina, esEntrenadorEditando);
+      renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+    }));
+    $$('[data-renombrar-dia]', cont).forEach(b => b.addEventListener('click', async () => {
+      const di = Number(b.dataset.renombrarDia);
+      const nuevoNombre = prompt('Nuevo nombre para este día:', rutina.dias[di].nombre);
+      if (nuevoNombre === null || !nuevoNombre.trim()) return;
+      rutina.dias[di].nombre = nuevoNombre.trim();
+      await FirebaseService.guardarRutina(uid, rutina);
+      renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+    }));
+    $$('[data-borrar-dia]', cont).forEach(b => b.addEventListener('click', async () => {
+      const di = Number(b.dataset.borrarDia);
+      if (!confirm(`¿Borrar "${rutina.dias[di].nombre}"? Esta acción no se puede deshacer.`)) return;
+      rutina.dias.splice(di, 1);
+      await FirebaseService.guardarRutina(uid, rutina);
+      renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+      toast('Día borrado.', 'exito');
     }));
   }
 
@@ -982,6 +1068,7 @@ const App = (() => {
   async function renderMiRutina() {
     const cont = $('#view-mi-rutina');
     const usuario = FirebaseService.getUsuarioActual();
+    const puedeEditar = usuario.autoeditar === true;
     cont.innerHTML = `<p class="texto-suave">Cargando tu rutina...</p>`;
     const rutina = await FirebaseService.getRutina(usuario.uid);
 
@@ -990,14 +1077,49 @@ const App = (() => {
         <p class="texto-suave texto-pequeno" style="margin-bottom:.2rem">Hola, ${escapeHtml(usuario.nombre.split(' ')[0])} 👋</p>
         <div class="estado-vacio">
           <p>${icon('routine')} Todavía no tenés una rutina asignada.</p>
-          <p class="texto-suave">Tu entrenador te la va a armar pronto. Cuando lo haga, la vas a ver acá.</p>
-        </div>`;
+          <p class="texto-suave">${puedeEditar ? 'Elegí un objetivo abajo para generar la tuya.' : 'Tu entrenador te la va a armar pronto. Cuando lo haga, la vas a ver acá.'}</p>
+        </div>
+        ${puedeEditar ? `<div class="panel" style="margin-top:1.2rem"><h3>Elegí tu objetivo</h3><div id="picker-objetivo-propio" class="grid-objetivos" style="margin-top:.8rem"></div></div>` : ''}`;
+      if (puedeEditar) {
+        $('#picker-objetivo-propio').innerHTML = Object.entries(PROGRAMAS_OBJETIVO).map(([key, p]) => `
+          <button class="tarjeta-objetivo-grande" data-objetivo="${key}">
+            <span class="tarjeta-objetivo-grande-icono">${icon(p.icono)}</span>
+            <span class="tarjeta-objetivo-grande-nombre">${escapeHtml(p.nombre)}</span>
+          </button>`).join('');
+        $$('#picker-objetivo-propio [data-objetivo]').forEach(b => b.addEventListener('click', () => elegirObjetivoParaRutina(usuario.uid, b.dataset.objetivo, renderMiRutina)));
+      }
       return;
     }
 
     cont.innerHTML = `
       <p class="texto-suave texto-pequeno" style="margin-bottom:.2rem">Hola, ${escapeHtml(usuario.nombre.split(' ')[0])} 👋</p>
-      <div class="panel-header"><h2>${escapeHtml(rutina.nombre)}</h2></div><div id="dias-mi-rutina"></div>`;
+      <div class="panel-header-flex"><h2>${escapeHtml(rutina.nombre)}</h2>${puedeEditar ? `<button class="btn btn-fantasma btn-sm" id="btn-cambiar-objetivo-propio">${icon('repeat')} Cambiar objetivo</button>` : ''}</div>
+      <div id="${puedeEditar ? 'dias-rutina-alumno' : 'dias-mi-rutina'}"></div>
+      ${puedeEditar ? `<button class="btn btn-fantasma" id="btn-agregar-dia-propio">${icon('plus')} Agregar día</button>` : ''}`;
+
+    if (puedeEditar) {
+      // Reutilizamos exactamente el mismo editor que usa el entrenador,
+      // pero apuntado a la propia rutina.
+      renderDiasRutina(usuario.uid, rutina, true, true);
+      $('#btn-agregar-dia-propio').addEventListener('click', () => {
+        rutina.dias.push({ id: `dia-${Date.now()}`, nombre: `Día ${rutina.dias.length + 1}`, ejercicios: [] });
+        FirebaseService.guardarRutina(usuario.uid, rutina);
+        renderMiRutina();
+      });
+      $('#btn-cambiar-objetivo-propio').addEventListener('click', () => {
+        abrirModal(`
+          <div class="modal-header"><h3>Elegí tu objetivo</h3><button data-cerrar-modal class="btn-icono">${icon('close')}</button></div>
+          <div class="modal-body"><div id="picker-objetivo-propio-modal" class="grid-objetivos"></div></div>`, { ancho: 'lg', id: 'modal-objetivo-propio' });
+        $('#picker-objetivo-propio-modal').innerHTML = Object.entries(PROGRAMAS_OBJETIVO).map(([key, p]) => `
+          <button class="tarjeta-objetivo-grande" data-objetivo="${key}">
+            <span class="tarjeta-objetivo-grande-icono">${icon(p.icono)}</span>
+            <span class="tarjeta-objetivo-grande-nombre">${escapeHtml(p.nombre)}</span>
+          </button>`).join('');
+        $$('#picker-objetivo-propio-modal [data-objetivo]').forEach(b => b.addEventListener('click', () => { cerrarModal(); elegirObjetivoParaRutina(usuario.uid, b.dataset.objetivo, renderMiRutina); }));
+      });
+      return;
+    }
+
     const diasCont = $('#dias-mi-rutina');
     diasCont.innerHTML = rutina.dias.map((dia, di) => `
       <div class="bloque-dia">
@@ -1632,10 +1754,16 @@ const App = (() => {
     $('#form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
       const err = $('#login-error'); err.hidden = true;
+      const email = $('#login-email').value.trim();
+      const password = $('#login-password').value;
       try {
-        const usuario = await FirebaseService.iniciarSesion($('#login-email').value.trim(), $('#login-password').value);
+        const usuario = await FirebaseService.iniciarSesion(email, password);
         await entrarConUsuario(usuario);
       } catch (ex) {
+        if (ex.code === 'app/cuenta-eliminada') {
+          abrirModalCuentaEliminada(email, password);
+          return;
+        }
         err.textContent = traducirErrorFirebase(ex); err.hidden = false;
       }
     });
@@ -1666,6 +1794,35 @@ const App = (() => {
     $('#btn-cerrar-sesion').addEventListener('click', () => { cerrarWidgetTimer(); FirebaseService.cerrarSesion(); });
     $('#btn-cerrar-sesion-suspendido')?.addEventListener('click', () => { cerrarWidgetTimer(); FirebaseService.cerrarSesion(); });
     $('#btn-menu-movil')?.addEventListener('click', () => $('#sidebar').classList.toggle('sidebar-abierto'));
+  }
+
+  function abrirModalCuentaEliminada(email, password) {
+    abrirModal(`
+      <div class="modal-header"><h3>${icon('warning')} Cuenta eliminada</h3><button data-cerrar-modal class="btn-icono">${icon('close')}</button></div>
+      <div class="modal-body">
+        <p class="texto-suave" style="margin-bottom:1rem">Tu ficha fue eliminada por tu entrenador. Para volver a entrar, pedile un código de invitación nuevo y completá estos datos (tu email y contraseña se mantienen, solo hace falta recrear tu ficha).</p>
+        <label class="campo"><span>Nombre completo</span><input type="text" id="input-nombre-recuperacion" autofocus></label>
+        <label class="campo"><span>Código de invitación</span><input type="text" id="input-codigo-recuperacion" style="text-transform:uppercase"></label>
+        <p class="auth-error" id="error-recuperacion" hidden></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-fantasma" data-cerrar-modal>Cancelar</button>
+        <button class="btn btn-primario" id="btn-confirmar-recuperacion">${icon('check')} Completar registro</button>
+      </div>`, { id: 'modal-cuenta-eliminada' });
+
+    $('#btn-confirmar-recuperacion').addEventListener('click', async () => {
+      const errEl = $('#error-recuperacion'); errEl.hidden = true;
+      const nombre = $('#input-nombre-recuperacion').value.trim();
+      const codigo = $('#input-codigo-recuperacion').value.trim();
+      if (!nombre || !codigo) { errEl.textContent = 'Completá los dos campos.'; errEl.hidden = false; return; }
+      try {
+        const usuario = await FirebaseService.completarRegistroTrasEliminacion({ email, password, nombre, codigo });
+        cerrarModal();
+        await entrarConUsuario(usuario);
+      } catch (ex) {
+        errEl.textContent = traducirErrorFirebase(ex); errEl.hidden = false;
+      }
+    });
   }
 
   function traducirErrorFirebase(ex) {
