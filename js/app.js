@@ -1698,21 +1698,29 @@ const App = (() => {
     listaCont.innerHTML = historialOrdenado.map(s => {
       const seriesCompletas = (s.ejercicios || []).reduce((n, ej) => n + ej.series.filter(x => x.completada).length, 0);
       return `
-        <button class="fila-historial" data-id="${s.id}">
+        <div class="fila-historial" data-id="${s.id}" role="button" tabindex="0">
           <div class="fila-historial-fecha"><strong>${formatFecha(s.fecha, { day: '2-digit', month: 'short' })}</strong><span class="texto-suave">${formatFecha(s.fecha, { year: 'numeric' })}</span></div>
           <div class="fila-historial-info"><strong>${escapeHtml(s.diaNombre || s.rutinaNombre || 'Entrenamiento')}</strong><span class="texto-suave">${(s.ejercicios || []).length} ejercicios · ${seriesCompletas} series · ${formatDuracion(s.duracionSeg)}</span></div>
           <div class="fila-historial-volumen"><strong>${formatNumero(s.volumenTotal || 0)} kg</strong><span class="texto-suave">volumen</span></div>
+          <button class="btn-icono btn-icono-peligro" data-borrar-entrenamiento="${s.id}" title="Eliminar registro" aria-label="Eliminar registro">${icon('trash')}</button>
           ${icon('chevron-right')}
-        </button>`;
+        </div>`;
     }).join('');
     $$('.fila-historial', listaCont).forEach(fila => fila.addEventListener('click', () => {
       const sesion = historialOrdenado.find(h => h.id === fila.dataset.id);
-      if (sesion) abrirModalDetalleSesion(sesion);
+      if (sesion) abrirModalDetalleSesion(sesion, renderMiProgreso);
+    }));
+    $$('[data-borrar-entrenamiento]', listaCont).forEach(b => b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!confirm('¿Eliminar este registro de entrenamiento? Esta acción no se puede deshacer.')) return;
+      await FirebaseService.eliminarEntrenamiento(b.dataset.borrarEntrenamiento);
+      toast('Registro eliminado.', 'exito');
+      renderMiProgreso();
     }));
   }
   RENDERERS['mi-progreso'] = renderMiProgreso;
 
-  function abrirModalDetalleSesion(s) {
+  function abrirModalDetalleSesion(s, alRefrescar) {
     abrirModal(`
       <div class="modal-header"><h3>${escapeHtml(s.diaNombre || s.rutinaNombre || 'Entrenamiento')}</h3><button data-cerrar-modal class="btn-icono">${icon('close')}</button></div>
       <div class="modal-body">
@@ -1738,12 +1746,26 @@ const App = (() => {
           </div>`).join('')}
       </div>
       <div class="modal-footer">
+        <button class="btn btn-peligro" id="btn-borrar-sesion-detalle" style="margin-right:auto">${icon('trash')} Eliminar</button>
         <button class="btn btn-fantasma" data-cerrar-modal>Cancelar</button>
         <button class="btn btn-primario" id="btn-guardar-detalle-sesion">${icon('check')} Guardar cambios</button>
       </div>`,
       { ancho: 'lg', id: 'modal-detalle-sesion' });
 
     const modal = $('#modal-detalle-sesion');
+
+    $('#btn-borrar-sesion-detalle').addEventListener('click', async () => {
+      if (!confirm('¿Eliminar este registro de entrenamiento? Esta acción no se puede deshacer.')) return;
+      try {
+        await FirebaseService.eliminarEntrenamiento(s.id);
+        cerrarModal();
+        toast('Registro eliminado.', 'exito');
+        if (alRefrescar) alRefrescar();
+      } catch (err) {
+        console.error('Error eliminando sesión:', err);
+        toast('No se pudo eliminar. Probá de nuevo.', 'error');
+      }
+    });
 
     function recalcularVolumen(ei) {
       const ej = s.ejercicios[ei];
