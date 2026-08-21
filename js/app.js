@@ -880,8 +880,8 @@ const App = (() => {
 
     $('#btn-agregar-dia-alumno')?.addEventListener('click', async () => {
       rutina.dias.push({ id: `dia-${Date.now()}`, nombre: `Día ${rutina.dias.length + 1}`, ejercicios: [] });
-      await FirebaseService.guardarRutina(uid, rutina);
       renderFichaAlumno();
+      guardarRutinaDeFondo(uid, rutina);
     });
   }
   RENDERERS['ficha-alumno'] = renderFichaAlumno;
@@ -960,7 +960,7 @@ const App = (() => {
     });
   }
 
-  function abrirModalEditarSeriesObjetivo(uid, rutina, di, ei, esEntrenadorEditando) {
+  function abrirModalEditarSeriesObjetivo(uid, rutina, di, ei, esEntrenadorEditando, permiteEmpezar) {
     const item = rutina.dias[di].ejercicios[ei];
     const ej = getExerciseById(item.ejercicioId);
     if (!ej) return;
@@ -983,10 +983,10 @@ const App = (() => {
       const peso = Math.max(0, Number($('#input-peso-obj').value) || 0);
       item.seriesObjetivo = Array.from({ length: n }, () => ({ reps, peso }));
       item.descansoSeg = Math.max(0, Number($('#input-descanso-obj').value) || 90);
-      await FirebaseService.guardarRutina(uid, rutina);
       cerrarModal();
       toast('Ejercicio actualizado.', 'exito');
       renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+      guardarRutinaDeFondo(uid, rutina);
     });
   }
 
@@ -1025,7 +1025,7 @@ const App = (() => {
     $$('[data-empezar-dia]', cont).forEach(b => b.addEventListener('click', () => iniciarEntrenamiento(rutina, rutina.dias[Number(b.dataset.empezarDia)])));
     $$('[data-editar-series]', cont).forEach(b => b.addEventListener('click', () => {
       const [di, ei] = b.dataset.editarSeries.split(':').map(Number);
-      abrirModalEditarSeriesObjetivo(uid, rutina, di, ei, esEntrenadorEditando);
+      abrirModalEditarSeriesObjetivo(uid, rutina, di, ei, esEntrenadorEditando, permiteEmpezar);
     }));
     $$('[data-agregar-ej]', cont).forEach(b => b.addEventListener('click', () => {
       abrirSelectorEjercicios(async (ej) => {
@@ -1033,32 +1033,32 @@ const App = (() => {
           id: `ej-${Date.now()}`, ejercicioId: ej.id,
           seriesObjetivo: [{ reps: 10, peso: 0 }, { reps: 10, peso: 0 }, { reps: 10, peso: 0 }], descansoSeg: 90
         });
-        await FirebaseService.guardarRutina(uid, rutina);
         renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
         toast(`${ej.nombre} agregado.`, 'exito');
+        guardarRutinaDeFondo(uid, rutina);
       });
     }));
     $$('[data-quitar-ej]', cont).forEach(b => b.addEventListener('click', async () => {
       const [di, ei] = b.dataset.quitarEj.split(':').map(Number);
       rutina.dias[di].ejercicios.splice(ei, 1);
-      await FirebaseService.guardarRutina(uid, rutina);
       renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+      guardarRutinaDeFondo(uid, rutina);
     }));
     $$('[data-renombrar-dia]', cont).forEach(b => b.addEventListener('click', async () => {
       const di = Number(b.dataset.renombrarDia);
       const nuevoNombre = prompt('Nuevo nombre para este día:', rutina.dias[di].nombre);
       if (nuevoNombre === null || !nuevoNombre.trim()) return;
       rutina.dias[di].nombre = nuevoNombre.trim();
-      await FirebaseService.guardarRutina(uid, rutina);
       renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
+      guardarRutinaDeFondo(uid, rutina);
     }));
     $$('[data-borrar-dia]', cont).forEach(b => b.addEventListener('click', async () => {
       const di = Number(b.dataset.borrarDia);
       if (!confirm(`¿Borrar "${rutina.dias[di].nombre}"? Esta acción no se puede deshacer.`)) return;
       rutina.dias.splice(di, 1);
-      await FirebaseService.guardarRutina(uid, rutina);
       renderDiasRutina(uid, rutina, esEntrenadorEditando, permiteEmpezar);
       toast('Día borrado.', 'exito');
+      guardarRutinaDeFondo(uid, rutina);
     }));
   }
 
@@ -1137,6 +1137,13 @@ const App = (() => {
     $$('[data-empezar]', diasCont).forEach(b => b.addEventListener('click', () => iniciarEntrenamiento(rutina, rutina.dias[Number(b.dataset.empezar)])));
   }
   RENDERERS['mi-rutina'] = renderMiRutina;
+
+  function guardarRutinaDeFondo(uid, rutina) {
+    FirebaseService.guardarRutina(uid, rutina).catch(err => {
+      console.error('Error guardando rutina:', err);
+      toast('No se pudo guardar el cambio. Revisá tu conexión e intentá de nuevo.', 'error');
+    });
+  }
 
   function iniciarEntrenamiento(rutina, dia) {
     state.sesionActiva = {
