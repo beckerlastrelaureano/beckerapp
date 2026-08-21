@@ -1717,22 +1717,68 @@ const App = (() => {
       <div class="modal-header"><h3>${escapeHtml(s.diaNombre || s.rutinaNombre || 'Entrenamiento')}</h3><button data-cerrar-modal class="btn-icono">${icon('close')}</button></div>
       <div class="modal-body">
         <p class="texto-suave">${formatFecha(s.fecha, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${formatDuracion(s.duracionSeg)}</p>
-        ${(s.ejercicios || []).map(ej => `
+        <p class="texto-suave texto-pequeno">${icon('edit')} Podés corregir los datos de esta sesión si algo quedó mal cargado.</p>
+        ${(s.ejercicios || []).map((ej, ei) => `
           <div class="detalle-sesion-ejercicio">
             <h4>${escapeHtml(ej.nombre)}</h4>
-            <table class="tabla-series tabla-series-lectura">
+            <table class="tabla-series">
               <thead><tr><th>#</th><th>Peso</th><th>Reps</th><th>RPE</th><th>RIR</th><th></th></tr></thead>
               <tbody>
-                ${ej.series.map((x, i) => `<tr class="${x.completada ? '' : 'fila-serie-incompleta'}">
-                  <td>${i + 1}</td><td>${x.peso} kg</td><td>${x.reps}</td><td>${x.rpe ?? '—'}</td><td>${x.rir ?? '—'}</td>
-                  <td>${x.completada ? icon('check-circle') : '—'}</td></tr>`).join('')}
+                ${ej.series.map((x, si) => `<tr class="${x.completada ? '' : 'fila-serie-incompleta'}">
+                  <td>${si + 1}</td>
+                  <td><input type="number" step="0.5" min="0" class="input-serie-detalle" data-ei="${ei}" data-si="${si}" data-campo="peso" value="${x.peso}"></td>
+                  <td><input type="number" min="0" class="input-serie-detalle" data-ei="${ei}" data-si="${si}" data-campo="reps" value="${x.reps}"></td>
+                  <td><input type="number" min="1" max="10" class="input-serie-detalle" data-ei="${ei}" data-si="${si}" data-campo="rpe" value="${x.rpe ?? ''}" placeholder="—"></td>
+                  <td><input type="number" min="0" max="5" class="input-serie-detalle" data-ei="${ei}" data-si="${si}" data-campo="rir" value="${x.rir ?? ''}" placeholder="—"></td>
+                  <td><button class="checkbox-serie ${x.completada ? 'checkbox-serie-activo' : ''}" data-toggle-completada-detalle="${ei}:${si}">${icon('check')}</button></td>
+                </tr>`).join('')}
               </tbody>
             </table>
-            <p class="texto-suave">Volumen: ${formatNumero(ej.volumen || 0)} kg</p>
+            <p class="texto-suave" data-volumen-ejercicio="${ei}">Volumen: ${formatNumero(ej.volumen || 0)} kg</p>
           </div>`).join('')}
       </div>
-      <div class="modal-footer"><button class="btn btn-primario" data-cerrar-modal>${icon('check')} Cerrar</button></div>`,
+      <div class="modal-footer">
+        <button class="btn btn-fantasma" data-cerrar-modal>Cancelar</button>
+        <button class="btn btn-primario" id="btn-guardar-detalle-sesion">${icon('check')} Guardar cambios</button>
+      </div>`,
       { ancho: 'lg', id: 'modal-detalle-sesion' });
+
+    const modal = $('#modal-detalle-sesion');
+
+    function recalcularVolumen(ei) {
+      const ej = s.ejercicios[ei];
+      ej.volumen = ej.series.filter(x => x.completada).reduce((sum, x) => sum + (Number(x.peso) || 0) * (Number(x.reps) || 0), 0);
+      const el = $(`[data-volumen-ejercicio="${ei}"]`, modal);
+      if (el) el.textContent = `Volumen: ${formatNumero(ej.volumen)} kg`;
+    }
+
+    $$('.input-serie-detalle', modal).forEach(inp => inp.addEventListener('input', () => {
+      const valor = inp.value === '' ? null : Number(inp.value);
+      s.ejercicios[inp.dataset.ei].series[inp.dataset.si][inp.dataset.campo] = valor;
+      recalcularVolumen(Number(inp.dataset.ei));
+    }));
+
+    $$('[data-toggle-completada-detalle]', modal).forEach(b => b.addEventListener('click', () => {
+      const [ei, si] = b.dataset.toggleCompletadaDetalle.split(':').map(Number);
+      const serie = s.ejercicios[ei].series[si];
+      serie.completada = !serie.completada;
+      b.classList.toggle('checkbox-serie-activo', serie.completada);
+      b.closest('tr').classList.toggle('fila-serie-incompleta', !serie.completada);
+      recalcularVolumen(ei);
+    }));
+
+    $('#btn-guardar-detalle-sesion').addEventListener('click', async () => {
+      const volumenTotal = s.ejercicios.reduce((sum, ej) => sum + (ej.volumen || 0), 0);
+      try {
+        await FirebaseService.actualizarEntrenamiento(s.id, { ejercicios: s.ejercicios, volumenTotal });
+        s.volumenTotal = volumenTotal;
+        cerrarModal();
+        toast('Sesión actualizada.', 'exito');
+      } catch (err) {
+        console.error('Error actualizando sesión:', err);
+        toast('No se pudo guardar. Probá de nuevo.', 'error');
+      }
+    });
   }
 
   // ---------------------------------------------------------------------

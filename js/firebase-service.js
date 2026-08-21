@@ -358,6 +358,10 @@ const FirebaseService = (() => {
     await db.collection('pagos').doc(id).delete();
   }
 
+  async function actualizarEntrenamiento(id, datos) {
+    await db.collection('entrenamientos').doc(id).update(datos);
+  }
+
   return {
     init, configurado,
     resolverCodigo,
@@ -366,6 +370,6 @@ const FirebaseService = (() => {
     listarAlumnos, actualizarFichaAlumno, getEstadoEntrenador, cambiarEstadoAlumno, eliminarAlumno, cambiarAutoeditar, listarAlumnosDeEntrenador,
     getRutina, guardarRutina, eliminarRutina,
     agregarEntrenamiento, getHistorial,
-    registrarPago, marcarCuotaVencida, getPagosDeAlumnos, getPagosDeEntrenadores, eliminarPago
+    registrarPago, marcarCuotaVencida, getPagosDeAlumnos, getPagosDeEntrenadores, eliminarPago, actualizarEntrenamiento
   };
 })();
